@@ -1,0 +1,18 @@
+# Dependencies & build output
+node_modules/
+dist/
+
+# Local runtime state, API keys, generated runs & media
+workspace-data/
+
+# Environment & logs
+.env
+.env.local
+.env.*.local
+*.log
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

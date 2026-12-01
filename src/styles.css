@@ -1,0 +1,102 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: 'Geist', 'Inter', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --font-mono: 'Geist Mono', 'JetBrains Mono', 'Cascadia Code', 'Consolas', monospace;
+}
+
+:root,
+[data-theme='light'] {
+  color-scheme: light;
+  --bg: #ffffff;
+  --bg-subtle: #f7f7f8;
+  --bg-hover: #f0f1f3;
+  --border: #e5e7eb;
+  --border-strong: #d1d5db;
+  --fg: #181818;
+  --fg-secondary: #6a6a6a;
+  --fg-muted: #8a8a8e;
+  --code-bg: #f8f9fa;
+}
+
+[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #0f1115;
+  --bg-subtle: #15181e;
+  --bg-hover: #1d2129;
+  --border: #242933;
+  --border-strong: #323846;
+  --fg: #f3f4f6;
+  --fg-secondary: #a1a8b5;
+  --fg-muted: #6e7685;
+  --code-bg: #0b0d10;
+}
+
+/* Accent palettes */
+[data-accent='zinc'] {
+  --accent: #18181b;
+  --accent-hover: #27272a;
+  --accent-fg: #ffffff;
+  --accent-soft: rgba(24, 24, 27, 0.08);
+}
+[data-theme='dark'][data-accent='zinc'] {
+  --accent: #f4f4f5;
+  --accent-hover: #e4e4e7;
+  --accent-fg: #09090b;
+  --accent-soft: rgba(244, 244, 245, 0.12);
+}
+
+[data-accent='blue'] {
+  --accent: #2563eb;
+  --accent-hover: #1d4ed8;
+  --accent-fg: #ffffff;
+  --accent-soft: rgba(37, 99, 235, 0.12);
+}
+
+[data-accent='amber'] {
+  --accent: #d97706;
+  --accent-hover: #b45309;
+  --accent-fg: #ffffff;
+  --accent-soft: rgba(217, 119, 6, 0.14);
+}
+
+[data-accent='emerald'] {
+  --accent: #059669;
+  --accent-hover: #047857;
+  --accent-fg: #ffffff;
+  --accent-soft: rgba(5, 150, 105, 0.12);
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  background-color: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* react-resizable-panels handle */
+[data-panel-resize-handle-id] {
+  position: relative;
+  width: 1px;
+  background: var(--border);
+  transition: background-color 140ms ease;
+}
+
+[data-panel-resize-handle-id]::after {
+  content: '';
+  position: absolute;
+  inset: 0 -4px;
+  cursor: col-resize;
+}
+
+[data-panel-resize-handle-id]:hover,
+[data-panel-resize-handle-id][data-resize-handle-state='drag'] {
+  background: var(--accent);
+}
