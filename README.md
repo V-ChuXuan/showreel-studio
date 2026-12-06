@@ -30,11 +30,11 @@ cp .env.example .env
 # 3. 启动引擎后端（默认 5189）
 node server/index.mjs
 
-# 4. 另开终端启动前端控制台（默认 5188）
+# 4. 另开终端启动前端控制台（默认 5178）
 npm run dev
 ```
 
-启动后在浏览器访问 `http://127.0.0.1:5188/`：
+启动后在浏览器访问 `http://127.0.0.1:5178/`：
 1. 在左侧「模型配置」中填入你的语言模型（及可选 TTS 模型）Endpoint 与 API Key（仅保存在本机 `workspace-data/store.json`，已默认 gitignore）；
 2. 在「环境检测」中确认 Playwright / FFmpeg 状态就绪；
 3. 上传文档或粘贴正文，按需勾选增强插件，点击「开始制作」。

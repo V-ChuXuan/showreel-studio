@@ -1,3 +1,5 @@
+// Load repo-root .env before store.mjs and runner.mjs read process.env.
+import './env.mjs';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
