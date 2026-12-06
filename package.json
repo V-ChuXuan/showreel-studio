@@ -7,7 +7,9 @@
     "server": "node server/index.mjs",
     "dev": "vite --port 5178",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview --port 5178"
+    "preview": "vite preview --port 5178",
+    "check:launch": "node scripts/check-launch-config.mjs",
+    "test": "node --test scripts/check-launch-config.test.mjs"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.5",
