@@ -722,7 +722,7 @@ export async function runStepBrief({ skillPath, run, task, genModel }) {
   return { ok: true, log: `[Step 1 · brief.md] 生成完成 (${(elapsedMs / 1000).toFixed(1)}s, ${text.length} 字符)` };
 }
 
-export async function runStepScene({ skillPath, run, task, genModel }) {
+export async function runStepScene({ skillPath, run, task, genModel }, request = callLlm) {
   fs.mkdirSync(run.workDir, { recursive: true });
   const briefPath = path.join(run.workDir, 'brief.md');
   const briefRaw = fs.existsSync(briefPath) ? fs.readFileSync(briefPath, 'utf8') : task.inputContent;
@@ -768,23 +768,21 @@ export async function runStepScene({ skillPath, run, task, genModel }) {
     .filter(Boolean)
     .join('\n');
 
-  const { text, elapsedMs } = await callLlm(genModel, systemPrompt, userPrompt, {
+  const { text, elapsedMs } = await request(genModel, systemPrompt, userPrompt, {
     runId: run.id,
     step: 'scene',
   });
   const timelineCode = extractFileBlock(text, 'timeline.js', 'js');
   const htmlCode = extractFileBlock(text, 'index.html', 'html');
 
-  if (!htmlCode || !htmlCode.includes('window.render')) {
+  if (!timelineCode || timelineCode === htmlCode || !htmlCode.includes('window.render')) {
     fs.mkdirSync(path.join(run.workDir, 'qa'), { recursive: true });
     fs.writeFileSync(path.join(run.workDir, 'qa', 'last-llm-raw.txt'), text, 'utf8');
-    throw new Error('模型未返回包含 window.render 的有效 index.html（原始输出已保存）');
+    throw new Error('模型须分别返回 timeline.js 和包含 window.render 的 index.html（原始输出已保存）');
   }
   // Only copy runtime scaffold dependencies (motion.js, etc.) once real scene HTML is generated
   ensureScaffold(skillPath, run.workDir);
-  if (timelineCode) {
-    fs.writeFileSync(path.join(run.workDir, 'timeline.js'), timelineCode, 'utf8');
-  }
+  fs.writeFileSync(path.join(run.workDir, 'timeline.js'), timelineCode, 'utf8');
   fs.writeFileSync(path.join(run.workDir, 'index.html'), htmlCode, 'utf8');
 
   // If narration audio was already synthesized before scene, inject synchronized subtitles before rendering stills
@@ -798,11 +796,8 @@ export async function runStepScene({ skillPath, run, task, genModel }) {
 
   // Render real still frames + sheet via render.mjs (always prefer actual timeline.js DUR over requested task.duration)
   const renderScript = path.join(skillPath, 'scripts', 'render.mjs');
-  let detectedDur = 0;
-  if (timelineCode) {
-    const m = /export\s+const\s+DUR\s*=\s*([\d.]+)/.exec(timelineCode);
-    if (m?.[1]) detectedDur = Number(m[1]);
-  }
+  const durationMatch = /export\s+const\s+DUR\s*=\s*([\d.]+)/.exec(timelineCode);
+  let detectedDur = Number(durationMatch?.[1]) || 0;
   if (!detectedDur && Number(task.duration) > 0) {
     detectedDur = Number(task.duration);
   }
@@ -850,7 +845,7 @@ export async function runStepScene({ skillPath, run, task, genModel }) {
   };
 }
 
-async function reviewAndRepairStills({ skillPath, run, task, genModel, stillTimes, narrationDur }) {
+export async function reviewAndRepairStills({ skillPath, run, task, genModel, stillTimes, narrationDur }, request = callLlm) {
   const sheetPath = path.join(run.workDir, 'qa', 'stills', 'sheet.png');
   const indexPath = path.join(run.workDir, 'index.html');
   if (!fs.existsSync(sheetPath) || !fs.existsSync(indexPath)) return '';
@@ -874,13 +869,13 @@ async function reviewAndRepairStills({ skillPath, run, task, genModel, stillTime
   let reviewText = '';
   try {
     emitLiveLog({ runId: run.id, step: 'scene', text: '→ 正在进行静帧视觉自检...' });
-    const res = await callLlm(
+    const res = await request(
       genModel,
       reviewSystem,
       '请检查这张静帧联系表是否存在空屏、重叠、裁切或对比度硬伤。',
       { runId: run.id, step: 'scene', imageBase64, imageMime: 'image/png' }
     );
-    reviewText = res.text.trim();
+    reviewText = typeof res?.text === 'string' ? res.text.trim() : '';
   } catch (err) {
     const msg = `[Visual QA] 当前模型不支持图像输入或审片跳过 (${err.message})`;
     emitLiveLog({ runId: run.id, step: 'scene', text: msg });
@@ -888,9 +883,16 @@ async function reviewAndRepairStills({ skillPath, run, task, genModel, stillTime
   }
 
   fs.writeFileSync(path.join(run.workDir, 'qa', 'visual-review.md'), reviewText, 'utf8');
-  if (!/^FIX\s*[:：]/i.test(reviewText)) {
+  if (reviewText === 'PASS') {
     emitLiveLog({ runId: run.id, step: 'scene', text: '✓ 静帧视觉自检通过 (PASS)' });
     return '[Visual QA] PASS';
+  }
+  if (!/^FIX[ \t]*[:：]\s*\S/i.test(reviewText)) {
+    const msg = reviewText
+      ? '[Visual QA] INVALID 审片回复格式无效，未确认通过，保留原画面'
+      : '[Visual QA] EMPTY 审片回复为空，未确认通过，保留原画面';
+    emitLiveLog({ runId: run.id, step: 'scene', text: msg });
+    return msg;
   }
 
   emitLiveLog({ runId: run.id, step: 'scene', text: '→ 视觉自检发现排版硬伤，开始定向修复 1 次...' });
@@ -907,7 +909,7 @@ async function reviewAndRepairStills({ skillPath, run, task, genModel, stillTime
   ].join('\n');
 
   try {
-    const fixed = await callLlm(genModel, fixSystem, fixUser, { runId: run.id, step: 'scene' });
+    const fixed = await request(genModel, fixSystem, fixUser, { runId: run.id, step: 'scene' });
     const nextHtml = extractFileBlock(fixed.text, 'index.html', 'html');
     if (!nextHtml || !nextHtml.includes('window.render')) {
       return `[Visual QA] 发现问题但修复输出无效，保留原画面`;
@@ -940,7 +942,7 @@ async function reviewAndRepairStills({ skillPath, run, task, genModel, stillTime
   }
 }
 
-export async function repairSceneAfterRenderFailure({ skillPath, run, task, genModel, error }) {
+export async function repairSceneAfterRenderFailure({ skillPath, run, task, genModel, error }, request = callLlm) {
   const indexPath = path.join(run.workDir, 'index.html');
   const timelinePath = path.join(run.workDir, 'timeline.js');
   const existingIndex = fs.existsSync(indexPath) ? fs.readFileSync(indexPath, 'utf8') : '';
@@ -970,23 +972,21 @@ export async function repairSceneAfterRenderFailure({ skillPath, run, task, genM
     '当前 index.html：',
     existingIndex,
   ].join('\n');
-  const { text, elapsedMs } = await callLlm(genModel, systemPrompt, userPrompt, {
+  const { text, elapsedMs } = await request(genModel, systemPrompt, userPrompt, {
     runId: run.id,
     step: 'scene',
   });
   const timelineCode = extractFileBlock(text, 'timeline.js', 'js');
   const htmlCode = extractFileBlock(text, 'index.html', 'html');
-  if (!htmlCode || !htmlCode.includes('window.render')) {
+  if (!timelineCode || timelineCode === htmlCode || !htmlCode.includes('window.render')) {
     fs.writeFileSync(path.join(run.workDir, 'qa', 'scene-repair-raw.txt'), text, 'utf8');
-    throw new Error('模型自愈没有返回有效的 index.html');
+    throw new Error('模型自愈须分别返回 timeline.js 和包含 window.render 的 index.html');
   }
-  if (timelineCode) fs.writeFileSync(timelinePath, timelineCode, 'utf8');
+  fs.writeFileSync(timelinePath, timelineCode, 'utf8');
   fs.writeFileSync(indexPath, htmlCode, 'utf8');
 
   const renderScript = path.join(skillPath, 'scripts', 'render.mjs');
-  const durationMatch = /export\s+const\s+DUR\s*=\s*([\d.]+)/.exec(
-    timelineCode || existingTimeline
-  );
+  const durationMatch = /export\s+const\s+DUR\s*=\s*([\d.]+)/.exec(timelineCode);
   const duration = Math.max(4, Number(task.duration) || Number(durationMatch?.[1]) || 15);
   const stillTimes = [duration * 0.1, duration * 0.5, duration * 0.88]
     .map((value) => value.toFixed(1))

@@ -186,7 +186,7 @@ function readSubtitleTimelineContext(workDir) {
     const data = JSON.parse(fs.readFileSync(subPath, 'utf8'));
     const cues = Array.isArray(data?.cues) ? data.cues : [];
     if (cues.length === 0) return '';
-    // Bucket cues into ~15s section anchors so prompt stays compact (<= 1,500 chars) and never bloats LLM context
+    // Bucket cues into ~15s section anchors and cap the summary at 1,600 characters.
     const buckets = [];
     let cur = null;
     for (const c of cues) {
@@ -217,12 +217,12 @@ export function buildSceneEnhancementContext(task, workDir) {
   const userBlocks = [];
 
   if (hasEnhancement(task, 'narration_sync_focus')) {
-    systemLines.push(
-      '[增强插件 · 音画聚焦] 1) 严格参照下方提供的「口播逐句时间戳」切分 SHOTS 起止时间，确保镜头切换与口播段落完全同步；2) 对超过 8 秒的镜头，主体内容在入场 1 秒内先全部铺底（不空屏），随后在镜头中段按参数 t 与口播进度依次聚焦高亮当前讲到的卡片/条目（当前项亮边框或手绘下划线扫过，其余项轻微降透明度至 0.65），避免画面长时间静止。'
-    );
     const timelineText = readSubtitleTimelineContext(workDir);
+    systemLines.push(
+      '[增强插件 · 音画聚焦] 1) 有明确逐句时间时按其对齐 SHOTS 和聚焦节点，其余按分镜与口播节奏安排。2) 对超过 8 秒的镜头，主体内容在入场 1 秒内先全部铺底（不空屏），随后在镜头中段按参数 t 与口播进度依次聚焦高亮当前讲到的卡片/条目（当前项亮边框或手绘下划线扫过，其余项轻微降透明度至 0.65），避免画面长时间静止。'
+    );
     if (timelineText) {
-      userBlocks.push(`口播逐句时间戳（请严格对齐镜头起止与镜头内聚焦节点）：\n${timelineText}`);
+      userBlocks.push(`口播分段摘要（约 15 秒一组，可能截断，仅供参考镜头节奏）：\n${timelineText}`);
     }
   }
 
